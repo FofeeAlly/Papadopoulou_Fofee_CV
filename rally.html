@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Rally | Foteini Papadopoulou</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1c1a17; --ink-soft: #5c5750; --line: #e6e1d8; --paper: #fff;
+    --gold: #d4a64a; --gold-deep: #9a6b1f; --gold-soft: #f6ecd6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 15.5px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  a { color: var(--gold-deep); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .page { max-width: 860px; margin: 0 auto; padding: 56px 28px 72px; }
+  h1 { font-family: "Fraunces", Georgia, serif; font-weight: 700; font-size: clamp(2.2rem, 5vw, 3.1rem); line-height: 1; margin: 0 0 12px; padding-bottom: 18px; border-bottom: 3px solid var(--gold); }
+  .intro { margin: 0 0 16px; color: var(--ink-soft); max-width: 72ch; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .stage { position: relative; width: 400px; max-width: 100%; }
+  canvas { display: block; width: 100%; aspect-ratio: 2 / 3; border-radius: 10px; border: 6px solid var(--gold); background: #6f8f4e; touch-action: none; }
+  .overlay { position: absolute; inset: 6px; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(28, 26, 23, 0.72); color: #fff; padding: 24px; }
+  .overlay[hidden] { display: none; }
+  .overlay h2 { font-family: "Fraunces", Georgia, serif; font-size: 1.8rem; margin: 0 0 8px; }
+  .overlay p { margin: 0 0 16px; max-width: 30ch; }
+  .start { font: inherit; font-weight: 600; padding: 10px 22px; border-radius: 6px; border: 0; background: var(--gold); color: var(--ink); cursor: pointer; }
+  .start:hover { background: #e2b85e; }
+  .side { min-width: 200px; flex: 1; }
+  .side h3 { font-size: 0.92rem; font-weight: 600; margin: 0 0 6px; color: var(--gold-deep); text-transform: uppercase; letter-spacing: 0.04em; }
+  .side ul { margin: 0 0 18px; padding-left: 18px; color: var(--ink-soft); }
+  .side li::marker { color: var(--gold); }
+  .best { font-weight: 600; }
+  .pads { display: none; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; width: 400px; max-width: 100%; }
+  .pads button { font: inherit; font-weight: 600; padding: 16px 0; border-radius: 8px; border: 1px solid var(--gold-deep); background: var(--gold-soft); color: var(--gold-deep); touch-action: none; user-select: none; -webkit-user-select: none; }
+  .pads button.on { background: var(--gold-deep); color: #fff; }
+  @media (pointer: coarse) { .pads { display: grid; } }
+  footer { margin-top: 36px; color: var(--ink-soft); font-size: 0.82rem; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Rally</h1>
+  <p class="intro">A top down rally stage, built from scratch on HTML canvas in vanilla JavaScript. Stay on the gravel, dodge the hay bales and reach each checkpoint before the clock runs out.</p>
+
+  <div class="wrap">
+    <div>
+      <div class="stage">
+        <canvas id="c" width="400" height="600" aria-label="Rally game"></canvas>
+        <div class="overlay" id="overlay">
+          <h2 id="ov-title">Ready?</h2>
+          <p id="ov-text">Each checkpoint adds 8 seconds. Going off the track slows you right down.</p>
+          <button class="start" id="start" type="button">Start stage</button>
+        </div>
+      </div>
+      <div class="pads" aria-hidden="true">
+        <button data-k="left">◀</button>
+        <button data-k="brake">Brake</button>
+        <button data-k="gas">Gas</button>
+        <button data-k="right">▶</button>
+      </div>
+    </div>
+    <div class="side">
+      <h3>Controls</h3>
+      <ul>
+        <li>Arrow keys or W A S D to drive</li>
+        <li>Up to accelerate, down to brake</li>
+        <li>Space to start or restart</li>
+        <li>On a phone, use the buttons under the stage</li>
+      </ul>
+      <h3>Your best</h3>
+      <p class="best" id="best">No runs yet</p>
+    </div>
+  </div>
+
+  <footer><a href="index.html">Back to my CV</a> · <a href="game.html">Play tic tac toe</a></footer>
+</div>
+
+<script>
+(function () {
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+  var W = 400, H = 600, CAR_Y = H - 150;
+  var overlay = document.getElementById('overlay');
+  var ovTitle = document.getElementById('ov-title');
+  var ovText = document.getElementById('ov-text');
+  var bestEl = document.getElementById('best');
+
+  var CHECK_EVERY = 2400, START_TIME = 20, BONUS = 8, MAX_V = 560, OFF_MAX = 170;
+  var keys = { left: false, right: false, gas: false, brake: false };
+  var state = 'ready', last = 0;
+  var g;
+
+  var best = 0;
+  try { best = +localStorage.getItem('rally-best') || 0; } catch (e) {}
+  showBest();
+
+  function showBest() { bestEl.textContent = best ? Math.round(best / 10) + ' m' : 'No runs yet'; }
+
+  function centre(y) { return W / 2 + 95 * Math.sin(y * 0.0019) + 40 * Math.sin(y * 0.0047 + 1.3); }
+  function width(y) { return Math.max(130, 210 - y * 0.0012); }
+  function hash(n) { var x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }
+
+  function reset() {
+    g = { d: 0, x: centre(0), v: 0, heading: 0, time: START_TIME, next: CHECK_EVERY,
+          obs: [], spawn: 700, dust: [], flash: 0, msg: '', msgT: 0 };
+  }
+
+  function spawnObstacles() {
+    while (g.spawn < g.d + H + 200) {
+      var y = g.spawn, w = width(y);
+      var off = (hash(y) - 0.5) * (w - 50);
+      g.obs.push({ y: y, off: off, r: 13 });
+      g.spawn += 260 + hash(y + 7) * 320 - Math.min(140, g.d * 0.004);
+    }
+    g.obs = g.obs.filter(function (o) { return o.y > g.d - 200; });
+  }
+
+  function update(dt) {
+    var onRoad = Math.abs(g.x - centre(g.d)) < width(g.d) / 2 - 10;
+    var maxV = onRoad ? MAX_V : OFF_MAX;
+
+    if (keys.gas) g.v += 320 * dt;
+    else g.v -= 90 * dt;
+    if (keys.brake) g.v -= 520 * dt;
+    if (g.v > maxV) g.v -= (onRoad ? 200 : 700) * dt;
+    g.v = Math.max(0, Math.min(MAX_V, g.v));
+
+    var steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    var grip = Math.pow(g.v / MAX_V, 0.6);
+    g.heading += (steer * 0.55 - g.heading) * Math.min(1, dt * 8);
+    g.x += g.heading * g.v * dt * (0.4 + 0.6 * grip);
+    g.x = Math.max(16, Math.min(W - 16, g.x));
+    g.d += g.v * dt;
+
+    g.time -= dt;
+    if (g.d >= g.next) {
+      g.time += BONUS; g.next += CHECK_EVERY;
+      g.msg = 'Checkpoint +' + BONUS + 's'; g.msgT = 1.6;
+    }
+    if (g.msgT > 0) g.msgT -= dt;
+    if (g.flash > 0) g.flash -= dt;
+
+    spawnObstacles();
+    for (var i = g.obs.length - 1; i >= 0; i--) {
+      var o = g.obs[i];
+      var ox = centre(o.y) + o.off, oy = CAR_Y - (o.y - g.d);
+      if (Math.abs(ox - g.x) < o.r + 11 && Math.abs(oy - CAR_Y) < o.r + 20) {
+        g.v *= 0.25; g.flash = 0.35; g.obs.splice(i, 1);
+        g.msg = 'Ouch!'; g.msgT = 0.8;
+      }
+    }
+
+    if (!onRoad && g.v > 40) {
+      for (var k = 0; k < 2; k++) g.dust.push({ x: g.x + (Math.random() - 0.5) * 18, y: CAR_Y + 22, life: 0.6, s: 4 + Math.random() * 6 });
+    } else if (g.v > 300 && Math.random() < 0.4) {
+      g.dust.push({ x: g.x + (Math.random() - 0.5) * 14, y: CAR_Y + 22, life: 0.35, s: 3 + Math.random() * 3 });
+    }
+    g.dust.forEach(function (p) { p.life -= dt; p.y += g.v * dt * 0.9; p.s += dt * 10; });
+    g.dust = g.dust.filter(function (p) { return p.life > 0; });
+
+    if (g.time <= 0) { g.time = 0; end(); }
+  }
+
+  function draw() {
+    ctx.fillStyle = '#6f8f4e';
+    ctx.fillRect(0, 0, W, H);
+
+    var STEP = 4;
+    for (var sy = 0; sy < H; sy += STEP) {
+      var wy = g.d + (CAR_Y - sy);
+      var c = centre(wy), w = width(wy);
+      ctx.fillStyle = '#c9a774';
+      ctx.fillRect(c - w / 2, sy, w, STEP + 1);
+      var stripe = Math.floor(wy / 40) % 2 === 0;
+      ctx.fillStyle = stripe ? '#b8322a' : '#ffffff';
+      ctx.fillRect(c - w / 2 - 6, sy, 6, STEP + 1);
+      ctx.fillRect(c + w / 2, sy, 6, STEP + 1);
+      var row = Math.floor(wy / 4);
+      if (hash(row) > 0.93) {
+        ctx.fillStyle = '#b39160';
+        ctx.fillRect(c - w / 2 + hash(row + 3) * w, sy, 3, 2);
+      }
+    }
+
+    for (var ty = Math.floor((g.d - 200) / 60) * 60; ty < g.d + H + 60; ty += 60) {
+      for (var side = 0; side < 2; side++) {
+        var h = hash(ty * 0.37 + side * 11);
+        if (h < 0.45) continue;
+        var cc = centre(ty), ww = width(ty);
+        var tx = side ? cc + ww / 2 + 22 + h * 60 : cc - ww / 2 - 22 - h * 60;
+        var tsy = CAR_Y - (ty - g.d);
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.beginPath(); ctx.arc(tx + 4, tsy + 4, 13, 0, 7); ctx.fill();
+        ctx.fillStyle = '#3f6b33';
+        ctx.beginPath(); ctx.arc(tx, tsy, 13, 0, 7); ctx.fill();
+        ctx.fillStyle = '#4f7f3f';
+        ctx.beginPath(); ctx.arc(tx - 3, tsy - 3, 7, 0, 7); ctx.fill();
+      }
+    }
+
+    var cy = CAR_Y - (g.next - g.d);
+    if (cy > -20 && cy < H + 20) {
+      var c2 = centre(g.next), w2 = width(g.next);
+      for (var q = 0; q < w2; q += 16) {
+        ctx.fillStyle = (q / 16) % 2 ? '#1c1a17' : '#ffffff';
+        ctx.fillRect(c2 - w2 / 2 + q, cy - 6, 16, 6);
+        ctx.fillStyle = (q / 16) % 2 ? '#ffffff' : '#1c1a17';
+        ctx.fillRect(c2 - w2 / 2 + q, cy, 16, 6);
+      }
+    }
+
+    g.obs.forEach(function (o) {
+      var ox = centre(o.y) + o.off, oy = CAR_Y - (o.y - g.d);
+      if (oy < -30 || oy > H + 30) return;
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.fillRect(ox - o.r + 3, oy - o.r + 3, o.r * 2, o.r * 2);
+      ctx.fillStyle = '#d9b44a';
+      ctx.fillRect(ox - o.r, oy - o.r, o.r * 2, o.r * 2);
+      ctx.strokeStyle = '#9a6b1f'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ox - o.r, oy - 4); ctx.lineTo(ox + o.r, oy - 4);
+      ctx.moveTo(ox - o.r, oy + 4); ctx.lineTo(ox + o.r, oy + 4);
+      ctx.stroke();
+    });
+
+    g.dust.forEach(function (p) {
+      ctx.fillStyle = 'rgba(220, 200, 160,' + Math.max(0, p.life) + ')';
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 7); ctx.fill();
+    });
+
+    ctx.save();
+    ctx.translate(g.x, CAR_Y);
+    ctx.rotate(g.heading * 0.6);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    roundRect(-11 + 3, -20 + 4, 22, 40, 6); ctx.fill();
+    ctx.fillStyle = '#1c1a17';
+    ctx.fillRect(-13, -14, 4, 9); ctx.fillRect(9, -14, 4, 9);
+    ctx.fillRect(-13, 7, 4, 9); ctx.fillRect(9, 7, 4, 9);
+    ctx.fillStyle = g.flash > 0 ? '#ffffff' : '#9a6b1f';
+    roundRect(-11, -20, 22, 40, 6); ctx.fill();
+    ctx.fillStyle = '#d4a64a';
+    ctx.fillRect(-2, -20, 4, 40);
+    ctx.fillStyle = '#2b2925';
+    roundRect(-8, -10, 16, 8, 2); ctx.fill();
+    roundRect(-8, 8, 16, 6, 2); ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(-9, -21, 4, 2); ctx.fillRect(5, -21, 4, 2);
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(28,26,23,0.78)';
+    ctx.fillRect(0, 0, W, 40);
+    ctx.fillStyle = '#fff';
+    ctx.font = '600 15px "IBM Plex Sans", system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = g.time < 5 ? '#ff8a7a' : '#fff';
+    ctx.fillText('Time ' + g.time.toFixed(1) + 's', 12, 20);
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.fillText(Math.round(g.d / 10) + ' m', W / 2, 20);
+    ctx.textAlign = 'right';
+    ctx.fillText(Math.round(g.v * 0.32) + ' km/h', W - 12, 20);
+
+    if (g.msgT > 0) {
+      ctx.textAlign = 'center';
+      ctx.font = '700 26px "Fraunces", Georgia, serif';
+      ctx.fillStyle = 'rgba(28,26,23,' + Math.min(0.7, g.msgT) + ')';
+      ctx.fillText(g.msg, W / 2 + 2, 92);
+      ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, g.msgT) + ')';
+      ctx.fillText(g.msg, W / 2, 90);
+    }
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  function loop(t) {
+    if (state !== 'running') return;
+    var dt = Math.min(0.05, (t - last) / 1000 || 0);
+    last = t;
+    update(dt);
+    draw();
+    if (state === 'running') requestAnimationFrame(loop);
+  }
+
+  function start() {
+    reset();
+    state = 'running';
+    overlay.hidden = true;
+    last = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  function end() {
+    state = 'over';
+    draw();
+    var dist = g.d;
+    var record = dist > best;
+    if (record) { best = dist; try { localStorage.setItem('rally-best', String(best)); } catch (e) {} showBest(); }
+    ovTitle.textContent = record ? 'New best!' : 'Time up';
+    ovText.textContent = 'You covered ' + Math.round(dist / 10) + ' m' + (record ? '.' : '. Your best is ' + Math.round(best / 10) + ' m.');
+    document.getElementById('start').textContent = 'Go again';
+    overlay.hidden = false;
+  }
+
+  var MAP = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right',
+              ArrowUp: 'gas', w: 'gas', W: 'gas', ArrowDown: 'brake', s: 'brake', S: 'brake' };
+  window.addEventListener('keydown', function (e) {
+    if (MAP[e.key]) { keys[MAP[e.key]] = true; if (state === 'running') e.preventDefault(); }
+    if ((e.key === ' ' || e.key === 'Enter') && state !== 'running' && document.activeElement.tagName !== 'A') { e.preventDefault(); start(); }
+  });
+  window.addEventListener('keyup', function (e) { if (MAP[e.key]) keys[MAP[e.key]] = false; });
+  window.addEventListener('blur', function () { for (var k in keys) keys[k] = false; });
+
+  document.querySelectorAll('.pads button').forEach(function (b) {
+    var k = b.dataset.k;
+    function on(e) { e.preventDefault(); keys[k] = true; b.classList.add('on'); }
+    function off(e) { e.preventDefault(); keys[k] = false; b.classList.remove('on'); }
+    b.addEventListener('pointerdown', on);
+    b.addEventListener('pointerup', off);
+    b.addEventListener('pointercancel', off);
+    b.addEventListener('pointerleave', off);
+  });
+
+  document.getElementById('start').addEventListener('click', start);
+
+  reset();
+  draw();
+})();
+</script>
+</body>
+</html>
