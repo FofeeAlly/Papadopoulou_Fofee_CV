@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tic tac toe | Foteini Papadopoulou</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1c1a17; --ink-soft: #5c5750; --line: #e6e1d8; --paper: #fff;
+    --gold: #d4a64a; --gold-deep: #9a6b1f; --gold-soft: #f6ecd6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 15.5px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  a { color: var(--gold-deep); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .page { max-width: 860px; margin: 0 auto; padding: 56px 28px 72px; }
+  h1 { font-family: "Fraunces", Georgia, serif; font-weight: 700; font-size: clamp(2.2rem, 5vw, 3.1rem); line-height: 1; margin: 0 0 12px; padding-bottom: 18px; border-bottom: 3px solid var(--gold); }
+  footer { margin-top: 36px; color: var(--ink-soft); font-size: 0.82rem; }
+  .game p.intro { margin: 0 0 14px; color: var(--ink-soft); max-width: 72ch; }
+  .game-wrap { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .board { display: grid; grid-template-columns: repeat(3, 84px); grid-template-rows: repeat(3, 84px); gap: 6px; background: var(--gold); padding: 6px; border-radius: 10px; }
+  .cell { background: var(--paper); border: 0; border-radius: 6px; font-family: "Fraunces", Georgia, serif; font-size: 2.6rem; font-weight: 700; line-height: 1; cursor: pointer; color: var(--ink); transition: background .15s; }
+  .cell:hover:not(:disabled) { background: var(--gold-soft); }
+  .cell:disabled { cursor: default; }
+  .cell.o { color: var(--gold-deep); }
+  .cell.win { background: var(--gold-soft); }
+  .cell:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: -4px; }
+  .game-side { min-width: 200px; }
+  .status { font-weight: 600; font-size: 1.05rem; margin: 0 0 12px; min-height: 1.5em; }
+  .score { display: flex; gap: 18px; margin: 0 0 14px; font-size: 0.92rem; color: var(--ink-soft); }
+  .score b { color: var(--ink); font-weight: 600; }
+  .level { display: flex; gap: 6px; margin-bottom: 12px; }
+  .level button, .reset { font: inherit; font-size: 0.85rem; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--gold-deep); background: var(--paper); color: var(--gold-deep); cursor: pointer; }
+  .level button[aria-pressed="true"], .reset { background: var(--gold-deep); color: #fff; }
+
+</style>
+</head>
+<body>
+<div class="page">
+  <section class="game" aria-labelledby="game-title">
+    <h1 id="game-title">Tic tac toe</h1>
+    <p class="intro">Built from scratch in vanilla JavaScript. You are X, the computer is O. On Hard it plays a perfect minimax strategy, so a draw is a win.</p>
+    <div class="game-wrap">
+      <div class="board" id="board" role="grid" aria-label="Tic tac toe board"></div>
+      <div class="game-side">
+        <p class="status" id="status" aria-live="polite">Your move.</p>
+        <div class="score">
+          <span>You <b id="s-x">0</b></span>
+          <span>Draws <b id="s-d">0</b></span>
+          <span>Computer <b id="s-o">0</b></span>
+        </div>
+        <div class="level" role="group" aria-label="Difficulty">
+          <button type="button" data-level="easy" aria-pressed="true">Easy</button>
+          <button type="button" data-level="hard" aria-pressed="false">Hard</button>
+        </div>
+        <button type="button" class="reset" id="reset">New game</button>
+      </div>
+    </div>
+  </section>
+
+
+  <footer><a href="index.html">Back to my CV</a></footer>
+</div>
+<script>
+(function () {
+  var LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  var boardEl = document.getElementById('board');
+  var statusEl = document.getElementById('status');
+  var board, over, level = 'easy', score = { x: 0, o: 0, d: 0 };
+  var cells = [];
+
+  for (var i = 0; i < 9; i++) {
+    var b = document.createElement('button');
+    b.className = 'cell';
+    b.type = 'button';
+    b.dataset.i = i;
+    b.setAttribute('aria-label', 'Square ' + (i + 1));
+    b.addEventListener('click', onClick);
+    boardEl.appendChild(b);
+    cells.push(b);
+  }
+
+  function winner(bd) {
+    for (var k = 0; k < LINES.length; k++) {
+      var l = LINES[k];
+      if (bd[l[0]] && bd[l[0]] === bd[l[1]] && bd[l[0]] === bd[l[2]]) return { p: bd[l[0]], line: l };
+    }
+    return bd.every(Boolean) ? { p: 'draw' } : null;
+  }
+
+  function minimax(bd, player, depth) {
+    var w = winner(bd);
+    if (w) return { s: w.p === 'O' ? 10 - depth : w.p === 'X' ? depth - 10 : 0 };
+    var best = { s: player === 'O' ? -Infinity : Infinity };
+    for (var i = 0; i < 9; i++) {
+      if (bd[i]) continue;
+      bd[i] = player;
+      var r = minimax(bd, player === 'O' ? 'X' : 'O', depth + 1);
+      bd[i] = null;
+      if ((player === 'O' && r.s > best.s) || (player === 'X' && r.s < best.s)) best = { s: r.s, i: i };
+    }
+    return best;
+  }
+
+  function computerMove() {
+    var free = board.map(function (v, i) { return v ? null : i; }).filter(function (v) { return v !== null; });
+    if (!free.length) return;
+    var move;
+    if (level === 'hard' || Math.random() < 0.35) move = minimax(board.slice(), 'O', 0).i;
+    else move = free[Math.floor(Math.random() * free.length)];
+    place(move, 'O');
+  }
+
+  function place(i, p) {
+    board[i] = p;
+    cells[i].textContent = p;
+    cells[i].classList.add(p.toLowerCase());
+    cells[i].disabled = true;
+    cells[i].setAttribute('aria-label', 'Square ' + (i + 1) + ', ' + p);
+    var w = winner(board);
+    if (w) finish(w);
+  }
+
+  function finish(w) {
+    over = true;
+    cells.forEach(function (c) { c.disabled = true; });
+    if (w.p === 'draw') { score.d++; statusEl.textContent = 'A draw. Solid defence.'; }
+    else {
+      w.line.forEach(function (i) { cells[i].classList.add('win'); });
+      if (w.p === 'X') { score.x++; statusEl.textContent = 'You win. Nicely played!'; }
+      else { score.o++; statusEl.textContent = 'The computer wins this round.'; }
+    }
+    document.getElementById('s-x').textContent = score.x;
+    document.getElementById('s-o').textContent = score.o;
+    document.getElementById('s-d').textContent = score.d;
+  }
+
+  function onClick(e) {
+    var i = +e.currentTarget.dataset.i;
+    if (over || board[i]) return;
+    place(i, 'X');
+    if (over) return;
+    statusEl.textContent = 'Thinking...';
+    cells.forEach(function (c) { c.disabled = true; });
+    setTimeout(function () {
+      computerMove();
+      if (!over) {
+        cells.forEach(function (c, j) { c.disabled = !!board[j]; });
+        statusEl.textContent = 'Your move.';
+      }
+    }, 350);
+  }
+
+  function reset() {
+    board = Array(9).fill(null);
+    over = false;
+    cells.forEach(function (c, j) {
+      c.textContent = '';
+      c.className = 'cell';
+      c.disabled = false;
+      c.setAttribute('aria-label', 'Square ' + (j + 1));
+    });
+    statusEl.textContent = 'Your move.';
+  }
+
+  document.getElementById('reset').addEventListener('click', reset);
+  document.querySelectorAll('.level button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      level = btn.dataset.level;
+      document.querySelectorAll('.level button').forEach(function (o) { o.setAttribute('aria-pressed', o === btn ? 'true' : 'false'); });
+      reset();
+    });
+  });
+
+  reset();
+})();
+</script>
+</body>
+</html>
